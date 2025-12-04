@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <title>Lista de Compras PWA</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2196F3">
+    <meta name="description" content="Aplicativo PWA para gerenciar sua lista de compras com total calculado em tempo real">
+    
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    
+    <!-- iOS Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Lista Compras">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+    <!-- Estilos -->
+    <link rel="stylesheet" href="css/styles.css">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="app">
+        <!-- Cabeçalho -->
+        <header class="header">
+            <h1>🛒 Lista de Compras</h1>
+            <div class="header-controls">
+                <button onclick="app.exportarLista()" class="icon-btn" title="Exportar lista">
+                    <i class="fas fa-file-export"></i>
+                </button>
+                <button onclick="app.abrirImportModal()" class="icon-btn" title="Importar lista">
+                    <i class="fas fa-file-import"></i>
+                </button>
+                <div class="stats">
+                    <span id="contador-itens">0 itens</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Filtros -->
+        <div class="filters-bar">
+            <select id="filtro-status" onchange="app.aplicarFiltro()">
+                <option value="todos">Todos os itens</option>
+                <option value="pendentes">Ainda faltam comprar</option>
+                <option value="comprados">Já foram comprados</option>
+            </select>
+        </div>
+
+        <!-- Formulário para adicionar itens -->
+        <section class="form-card fade-in">
+            <div class="input-group">
+                <input id="produto" placeholder="O que precisa comprar?" autofocus>
+                <div class="form-row">
+                    <input id="quantidade" type="number" min="1" value="1" placeholder="Qtd">
+                    <select id="categoria">
+                        <option value="">Categoria</option>
+                        <option value="hortifruti">🥦 Hortifruti</option>
+                        <option value="mercearia">🍚 Mercearia</option>
+                        <option value="acougue">🥩 Açougue</option>
+                        <option value="laticinios">🥛 Laticínios</option>
+                        <option value="limpeza">🧼 Limpeza</option>
+                        <option value="outros">📦 Outros</option>
+                    </select>
+                </div>
+                <input id="preco-unitario" placeholder="Preço unitário" type="text">
+            </div>
+            <button class="btn btn-primary" onclick="app.adicionarItem()">
+                <i class="fas fa-plus"></i> Adicionar Item
+            </button>
+        </section>
+
+        <!-- Lista de itens -->
+        <main id="lista">
+            <!-- Itens serão renderizados aqui pelo JavaScript -->
+        </main>
+
+        <!-- Barra de Total Fixa -->
+        <footer class="total-bar">
+            <div class="total-content">
+                <div class="total-summary">
+                    <div id="resumo-itens">0 itens na lista</div>
+                    <div id="total-geral">R$ 0,00</div>
+                </div>
+                <button class="btn btn-secondary" onclick="app.limparLista()">
+                    <i class="fas fa-trash"></i> Limpar
+                </button>
+            </div>
+        </footer>
+
+        <!-- Modal de Importação -->
+        <div id="import-backdrop" class="modal-backdrop"></div>
+        <div id="import-modal" class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-file-import"></i> Importar Lista</h3>
+                <button onclick="app.fecharImportModal()" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="import-section">
+                    <h4>Escolha um arquivo JSON</h4>
+                    <p>Selecione um arquivo JSON exportado anteriormente.</p>
+                    <input type="file" id="file-input" accept=".json" style="display: none;">
+                    <button onclick="document.getElementById('file-input').click()" class="btn btn-secondary" style="width: 100%; margin-bottom: 10px;">
+                        <i class="fas fa-folder-open"></i> Selecionar Arquivo
+                    </button>
+                    <div id="file-info" class="file-info">
+                        Nenhum arquivo selecionado
+                    </div>
+                </div>
+                
+                <div class="import-section">
+                    <h4>Ou cole o conteúdo JSON</h4>
+                    <p>Cole o texto JSON copiado anteriormente.</p>
+                    <textarea id="json-input" placeholder="Cole o conteúdo JSON aqui..." rows="4" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-family: monospace; margin-bottom: 10px;"></textarea>
+                    <button onclick="app.importarDoTexto()" class="btn btn-secondary" style="width: 100%;">
+                        <i class="fas fa-paste"></i> Importar do Texto
+                    </button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button onclick="app.fecharImportModal()" class="btn btn-primary">
+                    <i class="fas fa-times"></i> Fechar
+                </button>
+            </div>
+        </div>
+
+        <!-- Toasts (dinâmicos) -->
+        <div id="toast-container"></div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/app.js"></script>
+    
+    <script>
+        // Configurar event listener para o input de arquivo
+        document.getElementById('file-input').addEventListener('change', function(e) {
+            app.importarDoArquivo(e);
+        });
+        
+        // Adicionar estilos CSS dinâmicos
+        const style = document.createElement('style');
+        style.textContent = `
+            .filters-bar {
+                margin-bottom: var(--spacing-md);
+                padding: 0 var(--spacing-sm);
+            }
+            
+            #filtro-status {
+                width: 100%;
+                padding: 12px 16px;
+                font-size: 1rem;
+                border: 2px solid #e1e5eb;
+                border-radius: 8px;
+                background: white;
+                color: #333;
+                cursor: pointer;
+                transition: var(--transition);
+            }
+            
+            body.dark-mode #filtro-status {
+                background: #3d3d3d;
+                border-color: #555;
+                color: #e0e0e0;
+            }
+            
+            #filtro-status:focus {
+                outline: none;
+                border-color: var(--primary);
+                box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.1);
+            }
+            
+            .file-info {
+                margin-top: 10px;
+                padding: 10px;
+                background: #f8f9fa;
+                border-radius: 6px;
+                border: 1px dashed #dee2e6;
+                text-align: center;
+                font-size: 0.9rem;
+                color: #6c757d;
+            }
+            
+            .import-section {
+                margin-bottom: 20px;
+                padding-bottom: 20px;
+                border-bottom: 1px solid #eee;
+            }
+            
+            .import-section:last-child {
+                border-bottom: none;
+                margin-bottom: 0;
+                padding-bottom: 0;
+            }
+            
+            .modal-close {
+                background: none;
+                border: none;
+                font-size: 1.5rem;
+                cursor: pointer;
+                color: #6c757d;
+                padding: 0;
+                width: 30px;
+                height: 30px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 50%;
+            }
+            
+            .modal-close:hover {
+                background: #f5f5f5;
+            }
+            
+            .modal-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 20px;
+                border-bottom: 1px solid #eee;
+            }
+            
+            .modal-header h3 {
+                margin: 0;
+                font-size: 1.2rem;
+                color: #333;
+            }
+            
+            .modal-body {
+                padding: 20px;
+            }
+            
+            .modal-footer {
+                padding: 15px 20px;
+                border-top: 1px solid #eee;
+                display: flex;
+                justify-content: flex-end;
+            }
+            
+            /* Dark mode styles */
+            body.dark-mode .file-info {
+                background: #2d2d2d;
+                border-color: #444;
+                color: #adb5bd;
+            }
+            
+            body.dark-mode .import-section {
+                border-color: #444;
+            }
+            
+            body.dark-mode .modal-close:hover {
+                background: #3d3d3d;
+            }
+            
+            body.dark-mode .modal-header,
+            body.dark-mode .modal-footer {
+                border-color: #444;
+            }
+            
+            body.dark-mode .modal-header h3 {
+                color: #e0e0e0;
+            }
+            
+            body.dark-mode textarea {
+                background: #3d3d3d;
+                border-color: #555;
+                color: #e0e0e0;
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
